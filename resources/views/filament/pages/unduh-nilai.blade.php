@@ -3,7 +3,7 @@
         <x-slot name="heading">Unduh Nilai Siswa</x-slot>
         <x-slot name="description">File Excel berisi nilai terbaru setiap siswa pada tiap materi, termasuk status belum diuji.</x-slot>
 
-        <div class="grid gap-4 md:grid-cols-2">
+        <div class="grid gap-4 md:grid-cols-3">
             <div>
                 <label for="kelas-nilai" class="mb-2 block text-sm font-medium">Kelas</label>
                 <x-filament::input.wrapper>
@@ -29,6 +29,16 @@
                 @if ($kelasId === 'semua')
                     <p class="mt-1 text-xs text-gray-500">Pilih kelas untuk mengunduh satu materi tertentu.</p>
                 @endif
+            </div>
+
+            <div>
+                <label for="format-nilai" class="mb-2 block text-sm font-medium">Versi File</label>
+                <x-filament::input.wrapper>
+                    <x-filament::input.select id="format-nilai" wire:model="format">
+                        <option value="lengkap">Lengkap — detail nilai, tanggal, periode, dan catatan</option>
+                        <option value="ringkas">Ringkas — satu baris per siswa, nilai per materi</option>
+                    </x-filament::input.select>
+                </x-filament::input.wrapper>
             </div>
         </div>
 

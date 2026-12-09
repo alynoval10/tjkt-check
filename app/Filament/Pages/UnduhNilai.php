@@ -33,6 +33,8 @@ class UnduhNilai extends Page
 
     public string $materiId = 'semua';
 
+    public string $format = 'lengkap';
+
     public function updatedKelasId(): void
     {
         $this->materiId = 'semua';
@@ -64,12 +66,18 @@ class UnduhNilai extends Page
         }
 
         $rows = [];
+        $ringkasSiswa = [];
+        $ringkasMateri = [];
         foreach ($kelas as $rombel) {
             $materis = $materiTerpilih
                 ? collect([$materiTerpilih])
                 : Materi::query()->where('tingkat', $rombel->tingkat)->orderBy('kode')->get();
             if ($materis->isEmpty()) {
                 continue;
+            }
+
+            foreach ($materis as $materi) {
+                $ringkasMateri[$materi->id] = $materi->kode.' - '.$materi->nama;
             }
 
             $siswas = Siswa::query()->where('kelas_id', $rombel->id)->where('status', 'aktif')->orderBy('nama')->get();
@@ -83,8 +91,16 @@ class UnduhNilai extends Page
                 ->keyBy(fn (Kelulusan $nilai): string => "{$nilai->siswa_id}:{$nilai->materi_id}");
 
             foreach ($siswas as $siswa) {
+                $ringkasSiswa[$siswa->id] ??= [
+                    'dasar' => [$rombel->nama, $rombel->tingkat, (string) $siswa->nis, $siswa->nama],
+                    'nilai' => [],
+                ];
+
                 foreach ($materis as $materi) {
                     $nilai = $nilaiTerakhir->get("{$siswa->id}:{$materi->id}");
+                    $ringkasSiswa[$siswa->id]['nilai'][$materi->id] = $nilai?->nilai === null
+                        ? 'Belum Diuji'
+                        : $nilai->nilai;
                     $rows[] = [
                         $rombel->nama, $rombel->tingkat, (string) $siswa->nis, $siswa->nama,
                         $materi->kode, $materi->nama, $nilai?->nilai,
@@ -95,6 +111,20 @@ class UnduhNilai extends Page
             }
         }
 
+        if ($this->format === 'ringkas' && $ringkasSiswa !== []) {
+            ksort($ringkasMateri);
+            $headings = array_merge(['Kelas', 'Tingkat', 'NIS', 'Nama Siswa'], array_values($ringkasMateri));
+            $rows = array_map(
+                fn (array $siswa): array => array_merge(
+                    $siswa['dasar'],
+                    array_map(fn (int|string $materiId): int|string => $siswa['nilai'][$materiId] ?? '', array_keys($ringkasMateri)),
+                ),
+                array_values($ringkasSiswa),
+            );
+        } else {
+            $headings = null;
+        }
+
         if ($rows === []) {
             Notification::make()->title('Tidak ada siswa atau materi untuk diunduh')->warning()->send();
 
@@ -102,8 +132,13 @@ class UnduhNilai extends Page
         }
 
         $namaFile = 'nilai'.($this->kelasId === 'semua' ? '-semua-kelas' : '-kelas-'.$kelas->first()->id)
-            .($materiTerpilih ? '-materi-'.$materiTerpilih->id : '-semua-materi').'.xlsx';
+            .($materiTerpilih ? '-materi-'.$materiTerpilih->id : '-semua-materi')
+            .($this->format === 'ringkas' ? '-ringkas' : '-lengkap').'.xlsx';
 
-        return Excel::download(new NilaiSiswaExport($rows), $namaFile);
+        $export = $headings
+            ? new NilaiSiswaExport($rows, $headings)
+            : new NilaiSiswaExport($rows);
+
+        return Excel::download($export, $namaFile);
     }
 }
